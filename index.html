@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hand-gestures 3D model Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1000px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .content {
+            display: flex;
+            gap: 20px;
+            padding: 30px;
+            min-height: 600px;
+        }
+
+        #canvas-container {
+            flex: 1;
+            background: #000;
+            border-radius: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .sidebar {
+            width: 250px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .info-panel {
+            background: #f9f9f9;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+        }
+
+        .info-panel h3 {
+            color: #667eea;
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+
+        .info-panel p {
+            font-size: 13px;
+            color: #666;
+            line-height: 1.6;
+        }
+
+        .status {
+            background: #f0f7ff;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+
+        .status-label {
+            font-size: 12px;
+            color: #0066cc;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .status-value {
+            font-size: 14px;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .hand-position {
+            background: #fff3cd;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+            border-left: 4px solid #ffc107;
+        }
+
+        .hand-position-label {
+            font-size: 12px;
+            color: #856404;
+            font-weight: 600;
+        }
+
+        .hand-position-value {
+            font-size: 13px;
+            color: #333;
+            margin-top: 5px;
+            font-family: monospace;
+        }
+
+        .camera-status {
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            text-align: center;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        .camera-status.active {
+            background: #d4edda;
+            color: #155724;
+            border-left: 4px solid #28a745;
+        }
+
+        .camera-status.inactive {
+            background: #f8d7da;
+            color: #721c24;
+            border-left: 4px solid #dc3545;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-direction: column;
+        }
+
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #e0e0e0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #d0d0d0;
+        }
+
+        #video-preview {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            width: 120px;
+            height: 90px;
+            border: 2px solid white;
+            border-radius: 8px;
+            background: #000;
+            transform: scaleX(-1);
+            display: none;
+        }
+
+        /* Canvas overlay to draw hand landmarks in the corner cam */
+        #hand-overlay {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            width: 120px;
+            height: 90px;
+            pointer-events: none;
+            border-radius: 8px;
+            transform: scaleX(-1);
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .content {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+            }
+
+            #canvas-container {
+                min-height: 400px;
+            }
+        }
+
+        #debug-log {
+            font-size: 10px;
+            color: #999;
+            margin-top: 10px;
+            max-height: 100px;
+            overflow-y: auto;
+            font-family: monospace;
+            background: #f0f0f0;
+            padding: 5px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>NE0-MOTION</h1>
+            <p>Move your hand in front of the camera to rotate the model</p>
+        </div>
+
+        <div class="content">
+            <div id="canvas-container">
+                <canvas id="canvas"></canvas>
+                <video id="video-preview" autoplay playsinline></video>
+                <canvas id="hand-overlay"></canvas>
+            </div>
+
+            <div class="sidebar">
+                <div class="info-panel">
+                    <h3>📖 Instructions</h3>
+                    <p>
+                        1. Allow camera access when prompted<br>
+                        2. Move your hand left/right to rotate on Y-axis<br>
+                        3. Move your hand up/down to rotate on X-axis<br>
+                        4. Keep your hand visible to the camera
+                    </p>
+                </div>
+
+                <div class="status">
+                    <div class="status-label">SYSTEM STATUS</div>
+                    <div class="camera-status inactive" id="systemStatus">
+                        Initializing...
+                    </div>
+                </div>
+
+                <div class="hand-position">
+                    <div class="hand-position-label">HAND POSITION</div>
+                    <div class="hand-position-value" id="handPosition">
+                        X: 0.00 | Y: 0.00
+                    </div>
+                </div>
+
+                <div class="status">
+                    <div class="status-label">MODEL ROTATION</div>
+                    <div class="hand-position-value" id="modelRotation">
+                        X: 0.00 | Y: 0.00
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn-primary" id="resetBtn">Reset Model</button>
+                    <button class="btn-secondary" id="toggleCameraBtn">Show/Hide Camera</button>
+                </div>
+
+                <div id="debug-log">Logs will appear here...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <script>
+        const statusEl = document.getElementById('systemStatus');
+        const debugEl = document.getElementById('debug-log');
+        
+        function log(msg) {
+            console.log(msg);
+            const div = document.createElement('div');
+            div.textContent = `> ${msg}`;
+            debugEl.prepend(div);
+        }
+
+        log("Starting initialization...");
+
+        // Three.js Setup
+        const canvas = document.getElementById('canvas');
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        // Slightly lighter background so the suit/model is more visible
+        scene.background = new THREE.Color(0x202533);
+
+        const camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
+        camera.position.z = 5;
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+
+        // Lighting - brighten model for better visibility
+        scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+        dirLight.position.set(5, 10, 7);
+        scene.add(dirLight);
+        const fillLight = new THREE.DirectionalLight(0xffffff, 0.6);
+        fillLight.position.set(-5, -5, 5);
+        scene.add(fillLight);
+
+        let model = null;
+        let targetRotationX = 0;
+        let targetRotationY = 0;
+
+        // Hand-control tuning
+        let neutralX = 0.5;
+        let neutralY = 0.5;
+        let lastWrist = null;
+        const sensitivityX = 2.5; // Higher = more rotation from smaller hand moves (left/right)
+        const sensitivityY = 2.0; // Higher = more rotation from smaller hand moves (up/down)
+        const deadZone = 0.03;    // Ignore tiny jitter around center
+        const maxOffset = 0.25;   // Limit how far from center we react
+
+        // Load Model
+        log("Loading model.glb...");
+        const loader = new THREE.GLTFLoader();
+        loader.load('model.glb', 
+            (gltf) => {
+                log("Model loaded successfully!");
+                model = gltf.scene;
+                scene.add(model);
+                
+                // Center and scale
+                const box = new THREE.Box3().setFromObject(model);
+                const center = box.getCenter(new THREE.Vector3());
+                model.position.sub(center);
+                const size = box.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z);
+                model.scale.multiplyScalar(3 / maxDim);
+                
+                statusEl.textContent = "Model Ready. Starting Camera...";
+                initHandTracking();
+            },
+            (xhr) => {
+                const percent = Math.round(xhr.loaded / xhr.total * 100);
+                if (!isNaN(percent)) log(`Loading: ${percent}%`);
+            },
+            (err) => {
+                log("Error loading model: " + err.message);
+                statusEl.textContent = "Error: Model not found";
+            }
+        );
+
+        // Hand Tracking
+        async function initHandTracking() {
+            log("Initializing MediaPipe Hands...");
+            const videoElement = document.getElementById('video-preview');
+            const overlayCanvas = document.getElementById('hand-overlay');
+            const overlayCtx = overlayCanvas.getContext('2d');
+            overlayCanvas.width = 120;
+            overlayCanvas.height = 90;
+            
+            try {
+                const hands = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                });
+
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                hands.onResults((results) => {
+                    // Clear overlay every frame
+                    overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+                    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                        const landmarks = results.multiHandLandmarks[0];
+                        const wrist = landmarks[0];
+                        lastWrist = wrist;
+                        
+                        // Update UI with wrist position
+                        document.getElementById('handPosition').textContent = 
+                            `X: ${wrist.x.toFixed(2)} | Y: ${wrist.y.toFixed(2)}`;
+
+                        // Draw simple hand landmarks on the corner cam overlay
+                        overlayCtx.fillStyle = 'rgba(0, 255, 0, 0.9)';
+                        landmarks.forEach((lm) => {
+                            const x = lm.x * overlayCanvas.width;
+                            const y = lm.y * overlayCanvas.height;
+                            overlayCtx.beginPath();
+                            overlayCtx.arc(x, y, 2, 0, Math.PI * 2);
+                            overlayCtx.fill();
+                        });
+                        
+                        // Map to rotation with sensitivity, dead-zone and clamping
+                        let dx = wrist.x - neutralX;
+                        let dy = wrist.y - neutralY;
+
+                        // Dead zone to avoid jitter
+                        if (Math.abs(dx) < deadZone) dx = 0;
+                        if (Math.abs(dy) < deadZone) dy = 0;
+
+                        // Clamp offsets so huge moves don’t overreact
+                        dx = Math.max(-maxOffset, Math.min(maxOffset, dx));
+                        dy = Math.max(-maxOffset, Math.min(maxOffset, dy));
+
+                        // Apply sensitivity and convert to rotation
+                        targetRotationY = dx * sensitivityX * Math.PI * 2;
+                        targetRotationX = dy * sensitivityY * Math.PI;
+
+                        // --- Simple gesture shortcuts: FIST and OPEN PALM ---
+                        // Use average distance from finger tips to wrist:
+                        // small distance  -> fist
+                        // large distance  -> open palm
+                        const tipIndices = [4, 8, 12, 16, 20];
+                        let totalDist = 0;
+                        tipIndices.forEach((i) => {
+                            const lm = landmarks[i];
+                            const dxTip = lm.x - wrist.x;
+                            const dyTip = lm.y - wrist.y;
+                            const dzTip = (lm.z || 0) - (wrist.z || 0);
+                            totalDist += Math.sqrt(dxTip * dxTip + dyTip * dyTip + dzTip * dzTip);
+                        });
+                        const avgDist = totalDist / tipIndices.length;
+
+                        // Thresholds tuned for "simple", may tweak if needed
+                        const fistThreshold = 0.10;      // below this = fist
+                        const openPalmThreshold = 0.22;  // above this = open palm
+
+                        if (avgDist < fistThreshold) {
+                            // FIST: stand straight facing the screen
+                            targetRotationX = 0;
+                            targetRotationY = 0;
+                        } else if (avgDist > openPalmThreshold) {
+                            // OPEN PALM: show the back (rotate 180° around Y)
+                            targetRotationX = 0;
+                            targetRotationY = Math.PI;
+                        }
+                    }
+                });
+
+                const camera_mp = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await hands.send({ image: videoElement });
+                    },
+                    width: 640,
+                    height: 480
+                });
+
+                log("Requesting camera access...");
+                await camera_mp.start();
+                log("Camera started!");
+                statusEl.textContent = "✓ System Active";
+                statusEl.className = "camera-status active";
+            } catch (err) {
+                log("Camera Error: " + err.name + " - " + err.message);
+                statusEl.textContent = "Camera Error: " + err.name;
+            }
+        }
+
+        // Animation
+        function animate() {
+            requestAnimationFrame(animate);
+            if (model) {
+                // Slightly snappier easing towards target rotation
+                model.rotation.x += (targetRotationX - model.rotation.x) * 0.15;
+                model.rotation.y += (targetRotationY - model.rotation.y) * 0.15;
+                document.getElementById('modelRotation').textContent = 
+                    `X: ${model.rotation.x.toFixed(2)} | Y: ${model.rotation.y.toFixed(2)}`;
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // UI Events
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        document.getElementById('resetBtn').onclick = () => {
+            targetRotationX = 0;
+            targetRotationY = 0;
+            if (model) {
+                model.rotation.set(0, 0, 0);
+            }
+
+            // Re-center neutral hand position to the most recently seen wrist,
+            // so your current comfortable pose becomes the new "center".
+            if (lastWrist) {
+                neutralX = lastWrist.x;
+                neutralY = lastWrist.y;
+                log(`Neutral recentered to X: ${neutralX.toFixed(2)}, Y: ${neutralY.toFixed(2)}`);
+            }
+        };
+
+        document.getElementById('toggleCameraBtn').onclick = () => {
+            const video = document.getElementById('video-preview');
+            const overlay = document.getElementById('hand-overlay');
+            const show = video.style.display === 'none';
+            video.style.display = show ? 'block' : 'none';
+            overlay.style.display = show ? 'block' : 'none';
+        };
+    </script>
+</body>
+</html>
